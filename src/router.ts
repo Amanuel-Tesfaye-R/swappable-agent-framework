@@ -18,6 +18,8 @@ export function createAdapter(id: string, config: ProviderConfig): PowerSourceAd
   switch (config.kind) {
     case "openai":
     case "openai-compatible":
+    case "cheaper-inference":
+    case "freeai":
       return new OpenAIAdapter(id, config);
     case "anthropic":
       return new AnthropicAdapter(id, config);

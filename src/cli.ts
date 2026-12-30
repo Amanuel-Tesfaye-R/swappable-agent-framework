@@ -21,6 +21,8 @@ const DEFAULT_ENV_MAP: Record<string, string> = {
   anthropic: "ANTHROPIC_API_KEY",
   google: "GEMINI_API_KEY",
   openai: "OPENAI_API_KEY",
+  "cheaper-inference": "CHEAPER_INFERENCE_API_KEY",
+  freeai: "FREEAI_API_KEY",
 };
 
 function loadConfig(configPath: string): { config: AgentConfig; baseDir: string } {

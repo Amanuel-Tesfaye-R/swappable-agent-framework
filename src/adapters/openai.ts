@@ -7,6 +7,7 @@ import type {
 import { postJson, resolveApiKey } from "./base.js";
 
 interface OpenAIChatCompletionResponse {
+  model?: string;
   choices?: Array<{
     message?: {
       content?: string | null;
@@ -24,6 +25,17 @@ interface OpenAIChatCompletionResponse {
   };
 }
 
+const chatPresets = {
+  "cheaper-inference": {
+    baseURL: "https://api.cheaperinference.com/v1",
+    apiKeyEnv: "CHEAPER_INFERENCE_API_KEY",
+  },
+  freeai: {
+    baseURL: "https://www.freeai.com/api/v1",
+    apiKeyEnv: "FREEAI_API_KEY",
+  },
+} as const;
+
 /**
  * Adapter for OpenAI and any OpenAI-compatible endpoint (DeepSeek, Groq, vLLM, OpenRouter).
  */
@@ -31,15 +43,36 @@ export class OpenAIAdapter implements PowerSourceAdapter {
   readonly kind;
   readonly model: string;
   private readonly baseURL: string;
+  private readonly presetKeyEnv?: string;
 
   constructor(readonly id: string, private readonly config: ProviderConfig) {
     this.kind = config.kind;
     this.model = config.model;
-    this.baseURL = (config.baseURL || "https://api.openai.com/v1").replace(/\/+$/, "");
+    if (this.kind === "cheaper-inference" || this.kind === "freeai") {
+      const preset = chatPresets[this.kind];
+      if (config.baseURL && config.baseURL.replace(/\/+$/, "") !== preset.baseURL) {
+        throw new Error(`Use the fixed baseURL ${preset.baseURL} for ${this.kind}.`);
+      }
+      if (config.apiKey || (config.apiKeyEnv && config.apiKeyEnv !== preset.apiKeyEnv)) {
+        throw new Error(`Use only ${preset.apiKeyEnv} for ${this.kind} credentials.`);
+      }
+      if (config.headers && Object.keys(config.headers).length > 0) {
+        throw new Error("Custom headers require the openai-compatible kind.");
+      }
+      this.baseURL = preset.baseURL;
+      this.presetKeyEnv = preset.apiKeyEnv;
+    } else {
+      this.baseURL = (config.baseURL || "https://api.openai.com/v1").replace(/\/+$/, "");
+    }
   }
 
   async generate(request: GenerateRequest): Promise<ModelResponse> {
-    const apiKey = resolveApiKey(this.config, "OPENAI_API_KEY");
+    const apiKey = this.presetKeyEnv
+      ? process.env[this.presetKeyEnv]?.trim()
+      : resolveApiKey(this.config, "OPENAI_API_KEY");
+    if (!apiKey && this.presetKeyEnv) {
+      throw new Error(`Missing ${this.presetKeyEnv} for provider '${this.id}'.`);
+    }
     if (!apiKey && this.kind === "openai") {
       throw new Error(`Missing API key for OpenAI provider '${this.id}'.`);
     }
@@ -72,7 +105,7 @@ export class OpenAIAdapter implements PowerSourceAdapter {
       }));
     }
 
-    const headers: Record<string, string> = { ...(this.config.headers || {}) };
+    const headers: Record<string, string> = this.presetKeyEnv ? {} : { ...this.config.headers };
     if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
 
     const data = await postJson<OpenAIChatCompletionResponse>(
@@ -93,7 +126,10 @@ export class OpenAIAdapter implements PowerSourceAdapter {
         arguments: JSON.parse(tc.function.arguments || "{}"),
       })),
       provider: this.id,
-      model: this.model,
+      // FreeAI's Auto routes can select a different model on each turn.
+      model: this.kind === "freeai" && typeof data.model === "string" && data.model
+        ? data.model
+        : this.model,
       finishReason: choice?.finish_reason,
       usage: data.usage
         ? {

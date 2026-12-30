@@ -30,7 +30,14 @@ export interface ToolDefinition {
   parameters: Record<string, unknown>;
 }
 
-export type ProviderKind = "openai" | "anthropic" | "google" | "ollama" | "openai-compatible";
+export type ProviderKind =
+  | "openai"
+  | "anthropic"
+  | "google"
+  | "ollama"
+  | "openai-compatible"
+  | "cheaper-inference"
+  | "freeai";
 
 export interface ProviderConfig {
   kind: ProviderKind;
