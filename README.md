@@ -132,6 +132,26 @@ const r2 = await router.chat("build-42", "Now generate the SQL migrations.");
 
 Automatic failover is built in via `fallbackOrder`: if the active provider fails or hits quota, `PowerSourceRouter.chat()` seamlessly switches to the next configured provider and logs the swap event in `SessionStore`.
 
+### Optional Chat Completions presets
+
+Add either entry under `agent.providers` in `agent.config.json`. Use its ID with `saf swap` or `router.swapProvider()` when you want to switch. Setting an environment variable alone does not change the active provider or the fallback order.
+
+```json
+{
+  "ci": { "kind": "cheaper-inference", "model": "gpt-oss-20b" },
+  "free": { "kind": "freeai", "model": "auto/chat:free" }
+}
+```
+
+| ID | Required environment variable | Behavior |
+| --- | --- | --- |
+| `ci` | `CHEAPER_INFERENCE_API_KEY` | [Cheaper Inference](https://www.cheaperinference.com/docs) bills usage for this model. |
+| `free` | `FREEAI_API_KEY` | [FreeAI](https://www.freeai.com/docs) can route each turn to a different model. Session history records the returned model ID when available. |
+
+These presets use fixed API endpoints and accept only the corresponding environment key. Leave out `apiKey`, `apiKeyEnv`, `headers` and `baseURL`. For a custom endpoint, use `openai-compatible`.
+
+Swapping providers or adding a fallback sends the system prompt and prior session messages to the new provider on its next request. Use a fresh session to keep earlier messages separate. Some [FreeAI upstream providers](https://www.freeai.com/privacy) may train on inputs. Avoid sensitive prompts and contracts.
+
 ---
 
 ## Project Structure
